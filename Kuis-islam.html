@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kuis Pengetahuan Islam</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: linear-gradient(135deg, #1e3a8a, #3b82f6);
+            color: white;
+            margin: 0;
+            padding: 20px;
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 700px;
+            margin: 0 auto;
+            background: rgba(255,255,255,0.12);
+            border-radius: 20px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+        }
+        h1 { text-align: center; margin: 10px 0; }
+        .mascot { text-align: center; font-size: 4.5em; margin: 10px 0; }
+        button {
+            padding: 16px;
+            margin: 8px 0;
+            font-size: 1.1em;
+            border: none;
+            border-radius: 12px;
+            background: #1e40af;
+            color: white;
+            cursor: pointer;
+            width: 100%;
+            transition: all 0.3s;
+        }
+        button:hover { background: #3b82f6; transform: scale(1.03); }
+        .menu-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 15px;
+        }
+        .highscore {
+            font-size: 0.95em;
+            color: #fbbf24;
+            text-align: center;
+            margin-top: 5px;
+        }
+        .question-number { text-align: center; color: #93c5fd; font-size: 1.1em; }
+        .question { font-size: 1.35em; margin: 25px 0; line-height: 1.4; }
+        .options { display: flex; flex-direction: column; gap: 12px; }
+        .feedback { 
+            margin: 20px 0; 
+            font-size: 1.5em; 
+            text-align: center; 
+            min-height: 100px;
+            font-weight: bold;
+        }
+        .countdown {
+            font-size: 1.2em;
+            color: #fbbf24;
+            margin-top: 8px;
+        }
+        .next-btn { background: #eab308; color: black; font-weight: bold; margin-top: 15px; }
+        .giveup-btn { background: #ef4444; margin-top: 10px; }
+        .score { text-align: center; font-size: 1.4em; font-weight: bold; margin: 15px 0; }
+        .result { text-align: center; font-size: 1.6em; }
+        .final-score { font-size: 2.5em; color: #fbbf24; }
+    </style>
+</head>
+<body>
+    <div class="container" id="main-menu">
+        <div class="mascot">👨‍🎓📖</div>
+        <h1>🕌 Kuis Pengetahuan Islam</h1>
+        <p style="text-align:center;">Pilih Topik Kuis</p>
+        <div class="menu-grid" id="menu-grid"></div>
+    </div>
+
+    <div class="container" id="quiz-screen" style="display:none;">
+        <div class="mascot">👨‍🎓</div>
+        <h1 id="quiz-title"></h1>
+        <div class="score">Skor: <span id="score">0</span></div>
+        <div class="question-number">Pertanyaan <span id="current">1</span> / 10</div>
+        
+        <div id="quiz">
+            <div class="question" id="question"></div>
+            <div class="options" id="options"></div>
+            <div class="feedback" id="feedback"></div>
+            <button class="next-btn" id="next" style="display:none;" onclick="manualNext()">Pertanyaan Berikutnya →</button>
+            <button class="giveup-btn" onclick="giveUp()">Menyerah</button>
+        </div>
+
+        <div id="result" class="result" style="display:none;">
+            <h2>🎉 Kuis Selesai!</h2>
+            <p>Skor Akhir Anda:</p>
+            <div class="final-score" id="final-score">0</div>
+            <button onclick="backToMenu()" style="margin-top:20px; padding:12px 30px;">Kembali ke Menu</button>
+        </div>
+    </div>
+
+   <script>
+        // Audio Context untuk suara
+        let audioContext;
+        function initAudio() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function playCorrectSound() {
+            initAudio();
+            const oscillator = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(800, audioContext.currentTime);
+            oscillator.frequency.linearRampToValueAtTime(1200, audioContext.currentTime + 0.4);
+            
+            gain.gain.setValueAtTime(0.3, audioContext.currentTime);
+            gain.gain.linearRampToValueAtTime(0, audioContext.currentTime + 0.5);
+            
+            oscillator.connect(gain);
+            gain.connect(audioContext.destination);
+            oscillator.start();
+            oscillator.stop(audioContext.currentTime + 0.5);
+        }
+
+        function playWrongSound() {
+            initAudio();
+            const oscillator = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            
+            oscillator.type = 'sawtooth';
+            oscillator.frequency.setValueAtTime(400, audioContext.currentTime);
+            oscillator.frequency.linearRampToValueAtTime(200, audioContext.currentTime + 0.6);
+            
+            gain.gain.setValueAtTime(0.4, audioContext.currentTime);
+            gain.gain.linearRampToValueAtTime(0, audioContext.currentTime + 0.7);
+            
+            oscillator.connect(gain);
+            gain.connect(audioContext.destination);
+            oscillator.start();
+            oscillator.stop(audioContext.currentTime + 0.7);
+        }
+
+        // Data Kuis (sama seperti sebelumnya)
+        const quizzes = [
+            { title: "🕌 Sholat Fardhu", icon: "🕌", key: "sholat" },
+            { title: "🌙 Puasa Ramadhan", icon: "🌙", key: "puasa" },
+            { title: "💰 Zakat", icon: "💰", key: "zakat" },
+            { title: "🕋 Haji & Umrah", icon: "🕋", key: "haji" },
+            { title: "🌑 Sholat Gerhana", icon: "🌑", key: "gerhana" }
+        ];
+
+        const quizData = {
+            sholat: [ /* sama seperti sebelumnya */ 
+                { q: "Berapa rakaat sholat Subuh?", a: ["2","3","4","5"], correct: 0 },
+                { q: "Rukun sholat yang pertama adalah?", a: ["Ruku'","Takbiratul Ihram","Sujud","Berdiri"], correct: 1 },
+                { q: "Bacaan saat ruku' adalah?", a: ["Subhana Rabbiyal A'la","Subhana Rabbiyal Adzim","Sami'allahu liman hamidah","Rabbana lakal hamd"], correct: 1 },
+                { q: "Berapa rakaat sholat Dzuhur?", a: ["2","3","4","5"], correct: 2 },
+                { q: "Sholat yang memiliki qunut adalah?", a: ["Dzuhur","Asar","Maghrib","Subuh"], correct: 3 },
+                { q: "Apa yang membatalkan sholat?", a: ["Bicara","Makan","Minum","Semua benar"], correct: 3 },
+                { q: "Berapa sujud dalam satu rakaat?", a: ["1","2","3","4"], correct: 1 },
+                { q: "Waktu sholat Isya dimulai dari?", a: ["Matahari terbenam","Hilangnya cahaya merah","Tengah malam","Subuh"], correct: 1 },
+                { q: "Apa arti i'tidal?", a: ["Berdiri tegak setelah ruku'","Sujud","Duduk tahiyyat","Takbir"], correct: 0 },
+                { q: "Berapa rakaat sholat Maghrib?", a: ["2","3","4","5"], correct: 1 },
+                { q: "Doa setelah tahiyyat akhir sebelum salam disebut?", a: ["Doa qunut","Doa iftitah","Doa akhir","Tasbih"], correct: 2 },
+                { q: "Sholat fardhu yang paling pendek rakaatnya adalah?", a: ["Subuh","Dzuhur","Asar","Isya"], correct: 0 },
+                { q: "Apakah sholat boleh dilakukan sambil duduk jika ada uzur?", a: ["Tidak boleh","Boleh","Hanya sunnah","Makruh"], correct: 1 },
+                { q: "Jumlah rukun sholat secara keseluruhan adalah?", a: ["10","12","13","14"], correct: 3 },
+                { q: "Bacaan setelah takbiratul ihram disebut?", a: ["Al-Fatihah","Doa iftitah","Shalawat","Tasbih"], correct: 1 }
+            ],
+            puasa: [
+                { q: "Hukum puasa Ramadhan adalah?", a: ["Sunnah","Fardhu Ain","Fardhu Kifayah","Mubah"], correct: 1 },
+                { q: "Apa yang membatalkan puasa?", a: ["Makan dan minum","Mandi","Tidur","Berpikir jelek"], correct: 0 },
+                { q: "Kapan waktu imsak?", a: ["Saat adzan Subuh","10-15 menit sebelum Subuh","Setelah Subuh","Saat Maghrib"], correct: 1 },
+                { q: "Doa berbuka puasa diawali dengan?", a: ["Bismillah","Allahumma inni laka sumtu","Alhamdulillah","Amin"], correct: 1 },
+                { q: "Lailatul Qadar berada di 10 hari?", a: ["Pertama","Tengah","Terakhir"], correct: 2 },
+                { q: "Shalat Tarawih hukumnya?", a: ["Wajib","Sunnah Muakkad","Makruh","Bid'ah"], correct: 1 },
+                { q: "Berapa hari puasa wajib di bulan Ramadhan?", a: ["28","29 atau 30","31","40"], correct: 1 },
+                { q: "Sunnah saat sahur adalah?", a: ["Makan banyak","Mempercepat","Mengakhirkan","Tidak makan"], correct: 2 },
+                { q: "Orang yang tidak wajib puasa adalah?", a: ["Musafir","Anak kecil","Orang sakit","Semua benar"], correct: 3 },
+                { q: "Keutamaan puasa Ramadhan adalah?", a: ["Ampunan dosa","Naik haji","Kaya","Panjang umur"], correct: 0 }
+            ],
+            zakat: [
+                { q: "Rukun Islam yang ke-3 adalah?", a: ["Sholat","Zakat","Puasa","Haji"], correct: 1 },
+                { q: "Zakat fitrah dikeluarkan?", a: ["Awal Ramadhan","Sebelum Idul Fitri","Hari Idul Adha"], correct: 1 },
+                { q: "Nisab zakat emas adalah?", a: ["50 gram","85 gram","20 gram"], correct: 1 },
+                { q: "Berapa persen zakat mal?", a: ["2.5%","5%","10%"], correct: 0 }
+            ],
+            haji: [
+                { q: "Rukun Islam yang ke-5 adalah?", a: ["Sholat","Puasa","Zakat","Haji"], correct: 3 },
+                { q: "Thawaf dilakukan sebanyak?", a: ["3","5","7","9"], correct: 2 },
+                { q: "Sa'i dilakukan antara bukit?", a: ["Shafa dan Marwah","Arafah dan Mina"], correct: 0 }
+            ],
+            gerhana: [
+                { q: "Sholat gerhana dilakukan saat?", a: ["Gerhana matahari atau bulan","Hujan deras","Gempa"], correct: 0 },
+                { q: "Sholat gerhana matahari jumlah rakaatnya?", a: ["2 rakaat","4 rakaat"], correct: 0 },
+                { q: "Bacaan dalam sholat gerhana?", a: ["Pelan","Keras"], correct: 1 }
+            ]
+        };
+
+        let currentQuizIndex = 0;
+        let currentQuestions = [];
+        let currentQuestion = 0;
+        let score = 0;
+        let highScores = {};
+        let countdownInterval = null;
+
+        function loadHighScores() {
+            const saved = localStorage.getItem("islamQuizHighScores");
+            if (saved) highScores = JSON.parse(saved);
+        }
+
+        function saveHighScore(key, newScore) {
+            if (!highScores[key] || newScore > highScores[key]) {
+                highScores[key] = newScore;
+                localStorage.setItem("islamQuizHighScores", JSON.stringify(highScores));
+            }
+        }
+
+        function createMenu() {
+            const grid = document.getElementById("menu-grid");
+            grid.innerHTML = "";
+            quizzes.forEach((quiz, index) => {
+                const key = quiz.key;
+                const hs = highScores[key] || 0;
+                const btn = document.createElement("button");
+                btn.innerHTML = `${quiz.icon} ${quiz.title}<br><span class="highscore">Skor Tertinggi: ${hs}</span>`;
+                btn.onclick = () => startQuiz(index);
+                grid.appendChild(btn);
+            });
+        }
+
+        function shuffle(array) {
+            return array.sort(() => Math.random() - 0.5);
+        }
+
+        function startQuiz(index) {
+            currentQuizIndex = index;
+            score = 0;
+            currentQuestion = 0;
+            
+            const key = quizzes[index].key;
+            let allQ = quizData[key] || [];
+            currentQuestions = shuffle([...allQ]).slice(0, 10);
+            
+            document.getElementById("main-menu").style.display = "none";
+            document.getElementById("quiz-screen").style.display = "block";
+            document.getElementById("quiz-title").textContent = quizzes[index].title;
+            document.getElementById("quiz").style.display = "block";
+            document.getElementById("result").style.display = "none";
+            
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            if (countdownInterval) clearInterval(countdownInterval);
+            
+            const q = currentQuestions[currentQuestion];
+            document.getElementById("current").textContent = currentQuestion + 1;
+            document.getElementById("question").innerHTML = `<strong>${q.q}</strong>`;
+            
+            const optionsDiv = document.getElementById("options");
+            optionsDiv.innerHTML = "";
+
+            const shuffledOptions = shuffle(q.a.map((text, idx) => ({text, idx})));
+            
+            shuffledOptions.forEach(item => {
+                const btn = document.createElement("button");
+                btn.textContent = item.text;
+                btn.onclick = () => checkAnswer(item.idx, btn);
+                optionsDiv.appendChild(btn);
+            });
+
+            document.getElementById("feedback").innerHTML = "";
+            document.getElementById("next").style.display = "none";
+        }
+
+            function checkAnswer(originalIndex, button) {
+            const q = currentQuestions[currentQuestion];
+            const buttons = document.getElementById("options").children;
+
+            for (let btn of buttons) btn.onclick = null;
+
+            let isCorrect = originalIndex === q.correct;
+
+            if (isCorrect) {
+                button.classList.add("correct");
+                score += 10;
+                document.getElementById("feedback").innerHTML = `<span style="color:#22c55e">✅ Jawaban Benar! +10</span>`;
+                playCorrectSound();
+            } else {
+                button.classList.add("wrong");
+                for (let btn of buttons) {
+                    if (btn.textContent === q.a[q.correct]) btn.classList.add("correct");
+                }
+                score = Math.max(0, score - 5);
+                document.getElementById("feedback").innerHTML = 
+                    `<span style="color:#ef4444">❌ Jawaban Salah -5</span><br>
+                     <small>Jawaban benar: ${q.a[q.correct]}</small>`;
+                playWrongSound();
+            }
+
+            document.getElementById("score").textContent = score;
+            document.getElementById("next").style.display = "block";
+
+            // Hitung Mundur 5 Detik
+            startCountdown();
+        }
+
+        function startCountdown() {
+            let timeLeft = 5;
+            const feedbackDiv = document.getElementById("feedback");
+            
+            if (countdownInterval) clearInterval(countdownInterval);
+            
+            feedbackDiv.innerHTML += `<div class="countdown">Pertanyaan selanjutnya dalam <span id="timer">${timeLeft}</span> detik...</div>`;
+            
+            countdownInterval = setInterval(() => {
+                timeLeft--;
+                const timerEl = document.getElementById("timer");
+                if (timerEl) timerEl.textContent = timeLeft;
+
+                if (timeLeft <= 0) {
+                    clearInterval(countdownInterval);
+                    if (currentQuestion < currentQuestions.length - 1) {
+                        nextQuestion();
+                    } else {
+                        finishQuiz();
+                    }
+                }
+            }, 1000);
+        }
+
+        function nextQuestion() {
+            currentQuestion++;
+            loadQuestion();
+        }
+
+        function manualNext() {
+            if (countdownInterval) clearInterval(countdownInterval);
+            nextQuestion();
+        }
+
+        function finishQuiz() {
+            if (countdownInterval) clearInterval(countdownInterval);
+            const key = quizzes[currentQuizIndex].key;
+            saveHighScore(key, score);
+            
+            document.getElementById("quiz").style.display = "none";
+            document.getElementById("result").style.display = "block";
+            document.getElementById("final-score").textContent = score + " poin";
+        }
+
+        function giveUp() {
+            if (confirm("Apakah Anda yakin ingin menyerah dan kembali ke menu?")) {
+                if (countdownInterval) clearInterval(countdownInterval);
+                backToMenu();
+            }
+        }
+
+        function backToMenu() {
+            if (countdownInterval) clearInterval(countdownInterval);
+            document.getElementById("quiz-screen").style.display = "none";
+            document.getElementById("main-menu").style.display = "block";
+            createMenu();
+        }
+
+        // Inisialisasi
+        loadHighScores();
+        createMenu();
+    </script>
+</body>
+</html>
